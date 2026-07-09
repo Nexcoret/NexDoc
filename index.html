@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexDoc - Gestión de Contratistas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* Barra de desplazamiento personalizada */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    .fade-in {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    .slide-in {
+      animation: slideIn 0.3s ease-out;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateY(-20px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    /* Ocultar vistas por defecto */
+    .hidden-view {
+      display: none !important;
+    }
+
+    /* Filas clickeables */
+    .clickable-row {
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .clickable-row:hover {
+      background-color: #f1f5f9;
+      transform: translateX(4px);
+      border-left: 4px solid #3b82f6;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans h-screen flex overflow-hidden">
+
+  <!-- Contenedor de Notificaciones Toast -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Modales -->
+  <!-- Modal para Subir Documento -->
+  <div id="upload-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-40 backdrop-blur-sm">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 slide-in">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-semibold" id="upload-modal-title">Subir Documento</h3>
+        <button onclick="closeModal('upload-modal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"></i></button>
+      </div>
+      <form id="upload-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Entidad Propietaria</label>
+          <select id="doc-owner-type" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" onchange="updateOwnerOptions()">
+                        <option value="contractor">Documento de Empresa</option>
+                        <option value="worker">Documento de Trabajador</option>
+                    </select>
+        </div>
+        <div id="worker-select-group" class="hidden">
+          <label class="block text-sm font-medium text-slate-700 mb-1">Seleccionar Trabajador</label>
+          <select id="doc-worker-id" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500"></select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Tipo de Documento</label>
+          <select id="doc-type" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+                        <option value="Contrato Comercial">Contrato Comercial</option>
+                        <option value="Seguro de Responsabilidad">Seguro de Responsabilidad</option>
+                        <option value="Certificado de Seguridad">Certificado de Seguridad</option>
+                        <option value="Cédula / Pasaporte">Cédula / Pasaporte</option>
+                        <option value="Permiso de Trabajo">Permiso de Trabajo</option>
+                        <option value="Examen Médico">Examen Médico</option>
+                    </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Fecha de Vencimiento</label>
+          <input type="date" id="doc-expiry" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div
+          class="border-2 border-dashed border-slate-300 rounded-lg p-6 text-center cursor-pointer hover:bg-slate-50 transition-colors">
+          <i data-lucide="upload-cloud" class="mx-auto h-12 w-12 text-slate-400 mb-2"></i>
+          <p class="text-sm text-slate-600">Arrastra el archivo aquí, o haz clic para buscar</p>
+          <p class="text-xs text-slate-400 mt-1">PDF, JPG, PNG hasta 10MB</p>
+          <input type="file" class="hidden" id="file-upload">
+        </div>
+        <div class="flex justify-end gap-3 mt-6">
+          <button type="button" onclick="closeModal('upload-modal')" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium shadow-sm">Guardar Documento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para Crear Nuevo Contratista (Admin) -->
+  <div id="new-contractor-modal"
+    class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-40 backdrop-blur-sm">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 slide-in">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-semibold">Registrar Nueva Empresa Contratista</h3>
+        <button onclick="closeModal('new-contractor-modal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"></i></button>
+      </div>
+      <form id="new-contractor-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Nombre Empresa</label>
+          <input type="text" id="new-contractor-name" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Representante</label>
+          <input type="text" id="new-contractor-rep" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">RUT</label>
+          <input type="text" id="new-contractor-rut" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Fecha Inicio</label>
+          <input type="date" id="new-contractor-startdate" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Usuario de Acceso</label>
+          <input type="text" id="new-contractor-username" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
+          <input type="password" id="new-contractor-password" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div class="flex justify-end gap-3 mt-6">
+          <button type="button" onclick="closeModal('new-contractor-modal')" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium shadow-sm">Registrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para Añadir Nuevo Trabajador -->
+  <div id="new-worker-modal"
+    class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-40 backdrop-blur-sm">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 slide-in">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-semibold">Añadir Nuevo Trabajador</h3>
+        <button onclick="closeModal('new-worker-modal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"></i></button>
+      </div>
+      <form id="new-worker-form" class="space-y-4">
+        <div id="contractor-select-group" class="hidden">
+          <label class="block text-sm font-medium text-slate-700 mb-1">Seleccionar Empresa</label>
+          <select id="new-worker-contractor-id" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required></select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Nombre</label>
+          <input type="text" id="new-worker-name" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Cargo / Rol</label>
+          <input type="text" id="new-worker-role" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">RUT</label>
+          <input type="text" id="new-worker-rut" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Fecha Inicio</label>
+          <input type="date" id="new-worker-startdate" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div class="flex justify-end gap-3 mt-6">
+          <button type="button" onclick="closeModal('new-worker-modal')" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium shadow-sm">Añadir</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para Editar Usuario (Contratista) -->
+  <div id="edit-user-modal"
+    class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-40 backdrop-blur-sm">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 slide-in">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-semibold">Editar Usuario Contratista</h3>
+        <button onclick="closeModal('edit-user-modal')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x"></i></button>
+      </div>
+      <form id="edit-user-form" class="space-y-4">
+        <input type="hidden" id="edit-user-id">
+        <input type="hidden" id="edit-contractor-id">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Nombre Empresa</label>
+          <input type="text" id="edit-contractor-name" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Representante</label>
+          <input type="text" id="edit-contractor-rep" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">RUT</label>
+          <input type="text" id="edit-contractor-rut" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Fecha Inicio</label>
+          <input type="date" id="edit-contractor-startdate" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Usuario de Acceso</label>
+          <input type="text" id="edit-user-username" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
+          <input type="password" id="edit-user-password" class="w-full border-slate-300 rounded-lg shadow-sm p-2 border focus:ring-blue-500 focus:border-blue-500" placeholder="Dejar en blanco para no cambiar">
+        </div>
+        <div class="flex justify-end gap-3 mt-6">
+          <button type="button" onclick="closeModal('edit-user-modal')" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium shadow-sm">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Vista de Login -->
+  <div id="login-view" class="w-full h-full flex items-center justify-center bg-slate-100 fade-in relative">
+    <div class="absolute inset-0 bg-blue-900/5"></div>
+    <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md relative z-10 border border-slate-100">
+      <div class="text-center mb-8">
+        <div
+          class="bg-blue-600 w-16 h-16 rounded-xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-500/30 transform rotate-3">
+          <i data-lucide="layers" class="w-8 h-8 text-white -rotate-3"></i>
+        </div>
+        <h1 class="text-3xl font-bold text-slate-800 tracking-tight">NexDoc</h1>
+        <p class="text-slate-500 text-sm mt-1">Plataforma de Cumplimiento Normativo</p>
+      </div>
+
+      <form id="login-form" class="space-y-5">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Usuario</label>
+          <div class="relative">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <i data-lucide="user" class="h-5 w-5 text-slate-400"></i>
+            </div>
+            <input type="text" id="username" class="pl-10 w-full border-slate-300 rounded-lg shadow-sm p-2.5 border focus:ring-blue-500 focus:border-blue-500" required>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
+          <div class="relative">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <i data-lucide="lock" class="h-5 w-5 text-slate-400"></i>
+            </div>
+            <input type="password" id="password" class="pl-10 w-full border-slate-300 rounded-lg shadow-sm p-2.5 border focus:ring-blue-500 focus:border-blue-500" required>
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-blue-600 text-white rounded-lg p-2.5 font-medium hover:bg-blue-700 focus:ring-4 focus:ring-blue-200 transition-colors shadow-sm">
+                    Ingresar
+                </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Vista Principal de la Aplicación -->
+  <div id="app-view" class="w-full h-full flex hidden-view fade-in">
+
+    <!-- Menú Lateral (Sidebar) -->
+    <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-xl z-20 transition-all duration-300" id="sidebar">
+      <div class="h-16 flex items-center px-6 border-b border-slate-800">
+        <i data-lucide="layers" class="w-6 h-6 text-blue-400 mr-3"></i>
+        <span class="font-bold text-xl tracking-tight">NexDoc</span>
+      </div>
+
+      <div class="px-6 py-4 border-b border-slate-800">
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-1">Sesión iniciada como</p>
+        <p class="font-medium text-blue-300 flex items-center" id="user-role-display">
+          <i data-lucide="shield" class="w-4 h-4 mr-2"></i> Admin
+        </p>
+        <p class="text-sm text-slate-300 mt-1 truncate" id="user-name-display">Administrador Sistema</p>
+      </div>
+
+      <nav class="flex-1 px-4 py-4 space-y-1 overflow-y-auto" id="nav-menu">
+        <!-- Ítems de navegación inyectados vía JS según rol -->
+      </nav>
+
+      <div class="p-4 border-t border-slate-800">
+        <button onclick="Auth.logout()" class="flex items-center w-full px-4 py-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors">
+                    <i data-lucide="log-out" class="w-5 h-5 mr-3"></i>
+                    <span>Cerrar Sesión</span>
+                </button>
+      </div>
+    </aside>
+
+    <!-- Área Principal de Contenido -->
+    <main class="flex-1 flex flex-col h-full bg-slate-50 relative overflow-hidden">
+      <!-- Encabezado (Header) -->
+      <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 shadow-sm z-10">
+        <div class="flex items-center">
+          <!-- Botón de retroceso dinámico -->
+          <button id="btn-back" class="hidden mr-4 p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors" onclick="UI.goBack()">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    </button>
+          <h2 class="text-xl font-semibold text-slate-800" id="page-title">Panel de Control</h2>
+        </div>
+        <div class="flex items-center space-x-4">
+          <button class="relative p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors" onclick="UI.showToast('No hay alertas nuevas', 'info')">
+                        <i data-lucide="bell" class="w-5 h-5"></i>
+                        <span id="alert-badge" class="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full hidden"></span>
+                    </button>
+          <div
+            class="h-8 w-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-sm border border-blue-200"
+            id="avatar-initials">
+            AD
+          </div>
+        </div>
+      </header>
+
+      <!-- Contenido con Scroll -->
+      <div class="flex-1 overflow-y-auto p-8" id="content-area">
+
+        <!-- Vista: Panel de Control (Dashboard) -->
+        <div id="dashboard-view" class="view-section">
+          <!-- Widgets (Inyectados vía JS) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8" id="dashboard-widgets"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Área de Tabla Reciente -->
+            <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+              <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold text-slate-800">Documentos Recientes</h3>
+                <button onclick="UI.showView('documents-view')" class="text-sm text-blue-600 hover:text-blue-800 font-medium">Ver Todos</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                  <thead class="text-xs text-slate-500 bg-slate-50 uppercase border-b border-slate-200">
+                    <tr>
+                      <th class="px-4 py-3 font-medium">Documento</th>
+                      <th class="px-4 py-3 font-medium">Entidad</th>
+                      <th class="px-4 py-3 font-medium">Vencimiento</th>
+                      <th class="px-4 py-3 font-medium">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recent-docs-table" class="divide-y divide-slate-100">
+                    <!-- Inyectado vía JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Panel Lateral de Alertas -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col">
+              <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold text-slate-800 flex items-center">
+                  <i data-lucide="alert-triangle" class="w-5 h-5 text-yellow-500 mr-2"></i>
+                  Acción Requerida
+                </h3>
+              </div>
+              <div id="dashboard-alerts" class="flex-1 overflow-y-auto space-y-3 pr-2">
+                <!-- Inyectado vía JS -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista: Todos los Documentos -->
+        <div id="documents-view" class="view-section hidden-view">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col h-full">
+            <div class="p-6 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-4">
+              <div class="flex gap-2 w-full sm:w-auto">
+                <div class="relative w-full sm:w-64">
+                  <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <i data-lucide="search" class="h-4 w-4 text-slate-400"></i>
+                  </div>
+                  <input type="text" id="doc-search" placeholder="Buscar documentos..." class="pl-9 w-full border-slate-300 rounded-lg shadow-sm p-2 text-sm border focus:ring-blue-500 focus:border-blue-500" onkeyup="UI.filterDocuments()">
+                </div>
+                <select id="doc-filter-status" class="border-slate-300 rounded-lg shadow-sm p-2 text-sm border focus:ring-blue-500 focus:border-blue-500 bg-white" onchange="UI.filterDocuments()">
+                                    <option value="all">Todos los Estados</option>
+                                    <option value="valid">Válidos</option>
+                                    <option value="expiring">Por Vencer</option>
+                                    <option value="expired">Vencidos</option>
+                                </select>
+              </div>
+              <button onclick="openModal('upload-modal')" class="w-full sm:w-auto bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 flex items-center justify-center shadow-sm">
+                                <i data-lucide="plus" class="w-4 h-4 mr-2"></i> Subir Documento
+                            </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="text-xs text-slate-500 bg-slate-50 uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="px-6 py-3 font-medium">Tipo Documento</th>
+                    <th class="px-6 py-3 font-medium">Propietario</th>
+                    <th class="px-6 py-3 font-medium">Fecha Carga</th>
+                    <th class="px-6 py-3 font-medium">Fecha Venc.</th>
+                    <th class="px-6 py-3 font-medium">Estado</th>
+                    <th class="px-6 py-3 font-medium">Validación</th>
+                    <th class="px-6 py-3 font-medium text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="all-docs-table" class="divide-y divide-slate-100 bg-white">
+                  <!-- Inyectado vía JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista: Contratistas (Solo Admin) -->
+        <div id="contractors-view" class="view-section hidden-view">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div class="p-6 border-b border-slate-200 flex justify-between items-center">
+              <h3 class="text-lg font-semibold text-slate-800">Empresas Contratistas</h3>
+              <button onclick="openModal('new-contractor-modal')" class="bg-slate-100 text-slate-700 border border-slate-300 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-200 flex items-center shadow-sm">
+                                <i data-lucide="building" class="w-4 h-4 mr-2"></i> Nueva Empresa
+                            </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="text-xs text-slate-500 bg-slate-50 uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="px-6 py-3 font-medium">Nombre Empresa</th>
+                    <th class="px-6 py-3 font-medium">Representante</th>
+                    <th class="px-6 py-3 font-medium">RUT</th>
+                    <th class="px-6 py-3 font-medium">Fecha Inicio</th>
+                    <th class="px-6 py-3 font-medium">Trabajadores</th>
+                    <th class="px-6 py-3 font-medium">% Cumplimiento</th>
+                    <th class="px-6 py-3 font-medium">Estado</th>
+                    <th class="px-6 py-3 font-medium text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="contractors-table" class="divide-y divide-slate-100 bg-white">
+                  <!-- Inyectado vía JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista: Detalle de Empresa -->
+        <div id="empresa-detalle-view" class="view-section hidden-view space-y-6">
+          <!-- Cabecera de Empresa -->
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <div class="flex justify-between items-start">
+              <div class="flex items-center gap-4">
+                <div
+                  class="w-16 h-16 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center border border-blue-200">
+                  <i data-lucide="building-2" class="w-8 h-8"></i>
+                </div>
+                <div>
+                  <h2 class="text-2xl font-bold text-slate-800" id="det-empresa-nombre">Nombre Empresa</h2>
+                  <p class="text-slate-500 flex items-center mt-1"><i data-lucide="user" class="w-4 h-4 mr-1"></i>
+                    <span id="det-empresa-rep">Representante</span>
+                  </p>
+                  <p class="text-slate-500 flex items-center mt-1"><i data-lucide="id-card" class="w-4 h-4 mr-1"></i>
+                    <span id="det-empresa-rut">RUT</span>
+                  </p>
+                  <p class="text-slate-500 flex items-center mt-1"><i data-lucide="calendar" class="w-4 h-4 mr-1"></i>
+                    <span id="det-empresa-startdate">Fecha Inicio</span>
+                  </p>
+                </div>
+              </div>
+              <div id="det-empresa-estado"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Documentos de la Empresa -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col">
+              <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-xl">
+                <h3 class="font-semibold text-slate-800 flex items-center">
+                  <i data-lucide="folder" class="w-4 h-4 mr-2 text-slate-500"></i> Documentos Corporativos
+                </h3>
+                <button onclick="openModal('upload-modal')" class="text-xs bg-white border border-slate-300 text-slate-700 px-3 py-1.5 rounded hover:bg-slate-100 transition">Subir</button>
+              </div>
+              <div class="p-0 overflow-x-auto flex-1">
+                <table class="w-full text-sm text-left">
+                  <tbody id="det-empresa-docs" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Trabajadores de la Empresa -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col">
+              <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-xl">
+                <h3 class="font-semibold text-slate-800 flex items-center">
+                  <i data-lucide="users" class="w-4 h-4 mr-2 text-slate-500"></i> Nómina de Trabajadores
+                </h3>
+              </div>
+              <div class="p-0 overflow-x-auto flex-1">
+                <table class="w-full text-sm text-left">
+                  <tbody id="det-empresa-workers" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista: Trabajadores -->
+        <div id="workers-view" class="view-section hidden-view">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div class="p-6 border-b border-slate-200 flex justify-between items-center">
+              <h3 class="text-lg font-semibold text-slate-800">Nómina de Trabajadores</h3>
+              <button onclick="openModal('new-worker-modal')" class="bg-slate-100 text-slate-700 border border-slate-300 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-200 flex items-center shadow-sm">
+                                <i data-lucide="user-plus" class="w-4 h-4 mr-2"></i> Añadir Trabajador
+                            </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="text-xs text-slate-500 bg-slate-50 uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="px-6 py-3 font-medium">Nombre</th>
+                    <th class="px-6 py-3 font-medium">Cargo / Rol</th>
+                    <th class="px-6 py-3 font-medium">RUT</th>
+                    <th class="px-6 py-3 font-medium">Fecha Inicio</th>
+                    <th class="px-6 py-3 font-medium" id="col-company-worker">Empresa</th>
+                    <th class="px-6 py-3 font-medium">Documentos</th>
+                    <th class="px-6 py-3 font-medium">Estado Cumplimiento</th>
+                    <th class="px-6 py-3 font-medium text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="workers-table" class="divide-y divide-slate-100 bg-white">
+                  <!-- Inyectado vía JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista: Detalle de Trabajador -->
+        <div id="trabajador-detalle-view" class="view-section hidden-view space-y-6">
+          <!-- Cabecera de Trabajador -->
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <div class="flex items-center gap-4">
+              <div
+                class="w-16 h-16 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-2xl font-bold"
+                id="det-trabajador-iniciales">
+                A
+              </div>
+              <div>
+                <h2 class="text-2xl font-bold text-slate-800" id="det-trabajador-nombre">Nombre Trabajador</h2>
+                <p class="text-slate-500 mt-1"><span id="det-trabajador-rol" class="font-medium">Rol</span> &bull;
+                  <span id="det-trabajador-empresa">Empresa</span>
+                </p>
+                <p class="text-slate-500 mt-1"><span id="det-trabajador-rut" class="font-medium">RUT</span></p>
+                <p class="text-slate-500 mt-1">
+                  <span id="det-trabajador-startdate" class="font-medium">Fecha Inicio</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Documentos del Trabajador -->
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-xl">
+              <h3 class="font-semibold text-slate-800 flex items-center">
+                <i data-lucide="file-check" class="w-4 h-4 mr-2 text-slate-500"></i> Documentación Personal Vigente
+              </h3>
+              <button onclick="openModal('upload-modal')" class="text-xs bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 transition shadow-sm">Subir Documento</button>
+            </div>
+            <div class="p-0 overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="text-xs text-slate-500 bg-white uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="px-6 py-3 font-medium">Tipo Documento</th>
+                    <th class="px-6 py-3 font-medium">Fecha Carga</th>
+                    <th class="px-6 py-3 font-medium">Fecha Venc.</th>
+                    <th class="px-6 py-3 font-medium">Estado</th>
+                    <th class="px-6 py-3 font-medium">Validación</th>
+                  </tr>
+                </thead>
+                <tbody id="det-trabajador-docs" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista: Administración de Usuarios (Solo Admin) -->
+        <div id="users-view" class="view-section hidden-view">
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div class="p-6 border-b border-slate-200 flex justify-between items-center">
+              <h3 class="text-lg font-semibold text-slate-800">Administración de Usuarios</h3>
+              <button onclick="openModal('new-contractor-modal')" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 flex items-center shadow-sm">
+                                <i data-lucide="user-plus" class="w-4 h-4 mr-2"></i> Nuevo Contratista
+                            </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="text-xs text-slate-500 bg-slate-50 uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="px-6 py-3 font-medium">Usuario</th>
+                    <th class="px-6 py-3 font-medium">Rol</th>
+                    <th class="px-6 py-3 font-medium">Nombre</th>
+                    <th class="px-6 py-3 font-medium">Empresa Asociada</th>
+                    <th class="px-6 py-3 font-medium text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="users-table" class="divide-y divide-slate-100 bg-white">
+                  <!-- Inyectado vía JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // ==========================================
+        // Base de Datos Simulada en Memoria (Mock)
+        // ==========================================
+        const DB = {
+            users: [
+                { id: 'u1', username: 'admin', password: 'admin', role: 'admin', name: 'Administrador NexDoc' },
+                { id: 'u2', username: 'contractor1', password: 'password', role: 'contractor', name: 'Rep. Constructora Alfa', contractorId: 'c1' },
+                { id: 'u3', username: 'contractor2', password: 'password', role: 'contractor', name: 'Rep. Servicios Beta', contractorId: 'c2' }
+            ],
+            contractors: [
+                { id: 'c1', name: 'Constructora Alfa', representative: 'Juan Pérez', status: 'Activo', rut: '12.345.678-9', startDate: '2023-01-01' },
+                { id: 'c2', name: 'Servicios Beta', representative: 'María González', status: 'Activo', rut: '98.765.432-1', startDate: '2023-02-15' },
+                { id: 'c3', name: 'Instalaciones Omega', representative: 'Carlos Ruiz', status: 'Suspendido', rut: '11.223.344-5', startDate: '2023-03-20' }
+            ],
+            workers: [
+                { id: 'w1', contractorId: 'c1', name: 'Pedro Soto', role: 'Electricista', rut: '15.678.901-2', startDate: '2023-04-01' },
+                { id: 'w2', contractorId: 'c1', name: 'Ana Silva', role: 'Jefe de Obra', rut: '16.789.012-3', startDate: '2023-05-10' },
+                { id: 'w3', contractorId: 'c2', name: 'Luis Morales', role: 'Gásfiter', rut: '17.890.123-4', startDate: '2023-06-15' },
+                { id: 'w4', contractorId: 'c2', name: 'Camila Rojas', role: 'Prevencionista', rut: '18.901.234-5', startDate: '2023-07-20' }
+            ],
+            documents: [], // Se poblará dinámicamente
+            auditLogs: [],
+            
+            // Generador de fechas relativas a hoy
+            addDays: (days) => {
+                const d = new Date();
+                d.setDate(d.getDate() + days);
+                return d.toISOString().split('T')[0];
+            },
+
+            initMockData: function() {
+                this.documents = [
+                    { id: 'd1', type: 'Contrato Comercial', uploadDate: this.addDays(-100), expiryDate: this.addDays(300), ownerType: 'contractor', ownerId: 'c1', status: 'validated' },
+                    { id: 'd2', type: 'Seguro de Responsabilidad', uploadDate: this.addDays(-50), expiryDate: this.addDays(15), ownerType: 'contractor', ownerId: 'c1', status: 'validated' }, // Por vencer
+                    { id: 'd3', type: 'Certificado de Seguridad', uploadDate: this.addDays(-400), expiryDate: this.addDays(-5), ownerType: 'contractor', ownerId: 'c2', status: 'validated' }, // Vencido
+                    { id: 'd4', type: 'Permiso de Trabajo', uploadDate: this.addDays(-30), expiryDate: this.addDays(180), ownerType: 'worker', ownerId: 'w1', status: 'validated' },
+                    { id: 'd5', type: 'Examen Médico', uploadDate: this.addDays(-360), expiryDate: this.addDays(5), ownerType: 'worker', ownerId: 'w2', status: 'validated' }, // Por vencer
+                    { id: 'd6', type: 'Cédula / Pasaporte', uploadDate: this.addDays(-1000), expiryDate: this.addDays(-20), ownerType: 'worker', ownerId: 'w3', status: 'validated' }, // Vencido
+                    { id: 'd7', type: 'Contrato Comercial', uploadDate: this.addDays(-60), expiryDate: this.addDays(200), ownerType: 'contractor', ownerId: 'c2', status: 'validated' },
+                ];
+            },
+
+            // Consultas
+            getContractor: (id) => DB.contractors.find(c => c.id === id),
+            getWorker: (id) => DB.workers.find(w => w.id === id),
+            getUser: (id) => DB.users.find(u => u.id === id),
+            getDocuments: (user) => {
+                if (user.role === 'admin') return DB.documents;
+                const workerIds = DB.workers.filter(w => w.contractorId === user.contractorId).map(w => w.id);
+                return DB.documents.filter(d => 
+                    (d.ownerType === 'contractor' && d.ownerId === user.contractorId) ||
+                    (d.ownerType === 'worker' && workerIds.includes(d.ownerId))
+                );
+            },
+            getWorkers: (user) => {
+                if (user.role === 'admin') return DB.workers;
+                return DB.workers.filter(w => w.contractorId === user.contractorId);
+            },
+            getUsers: () => DB.users,
+            addDocument: (doc) => {
+                doc.id = 'd' + Math.random().toString(36).substr(2, 9);
+                doc.uploadDate = new Date().toISOString().split('T')[0];
+                DB.documents.push(doc);
+            },
+            updateDocumentStatus: (id, newStatus) => {
+                const doc = DB.documents.find(d => d.id === id);
+                if (doc) doc.status = newStatus;
+            },
+            addContractorAndUser: (contractor, user) => {
+                contractor.id = 'c' + Math.random().toString(36).substr(2, 9);
+                DB.contractors.push(contractor);
+                user.id = 'u' + Math.random().toString(36).substr(2, 9);
+                user.contractorId = contractor.id;
+                DB.users.push(user);
+            },
+            addWorker: (worker) => {
+                worker.id = 'w' + Math.random().toString(36).substr(2, 9);
+                DB.workers.push(worker);
+            },
+            updateUserAndContractor: (userId, contractorId, updates) => {
+                const user = DB.getUser(userId);
+                const contractor = DB.getContractor(contractorId);
+                if (user) {
+                    if (updates.username) user.username = updates.username;
+                    if (updates.password) user.password = updates.password;
+                    if (updates.name) {
+                        user.name = updates.name;
+                        if (contractor) contractor.representative = updates.name;
+                    }
+                }
+                if (contractor) {
+                    if (updates.contractorName) contractor.name = updates.contractorName;
+                    if (updates.rut) contractor.rut = updates.rut;
+                    if (updates.startDate) contractor.startDate = updates.startDate;
+                }
+            },
+            deleteContractor: (id) => {
+                const index = DB.contractors.findIndex(c => c.id === id);
+                if (index > -1) {
+                    DB.contractors.splice(index, 1);
+                    // Eliminar trabajadores asociados
+                    DB.workers = DB.workers.filter(w => w.contractorId !== id);
+                    // Eliminar documentos asociados
+                    DB.documents = DB.documents.filter(d => !(d.ownerType === 'contractor' && d.ownerId === id) && !(d.ownerType === 'worker' && DB.workers.some(w => w.id === d.ownerId && w.contractorId === id)));
+                    // Eliminar usuario asociado
+                    DB.users = DB.users.filter(u => u.contractorId !== id);
+                }
+            },
+            deleteWorker: (id) => {
+                const index = DB.workers.findIndex(w => w.id === id);
+                if (index > -1) {
+                    DB.workers.splice(index, 1);
+                    // Eliminar documentos asociados
+                    DB.documents = DB.documents.filter(d => !(d.ownerType === 'worker' && d.ownerId === id));
+                }
+            }
+        };
+
+        // ==========================================
+        // Autenticación
+        // ==========================================
+        const Auth = {
+            currentUser: null,
+            login: (username, password) => {
+                const user = DB.users.find(u => u.username === username && u.password === password);
+                if (user) {
+                    Auth.currentUser = user;
+                    UI.initApp();
+                    return true;
+                }
+                return false;
+            },
+            logout: () => {
+                Auth.currentUser = null;
+                document.getElementById('app-view').classList.add('hidden-view');
+                document.getElementById('login-view').classList.remove('hidden-view');
+                document.getElementById('login-form').reset();
+            }
+        };
+
+        // ==========================================
+        // Lógica de Interfaz y Dominio (UI)
+        // ==========================================
+        const UI = {
+            currentView: 'dashboard-view',
+            navigationHistory: [], // Para el botón volver
+
+            // Formateo de Fechas y Estados
+            formatDate: (dateStr) => {
+                if(!dateStr) return 'N/A';
+                const [year, month, day] = dateStr.split('-');
+                return `${day}/${month}/${year}`;
+            },
+            
+            getDocStatus: (expiryStr) => {
+                const exp = new Date(expiryStr);
+                const today = new Date();
+                today.setHours(0,0,0,0);
+                const diffTime = exp - today;
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                
+                if (diffDays < 0) return { label: 'Vencido', class: 'bg-red-100 text-red-800 border-red-200', code: 'expired' };
+                if (diffDays <= 30) return { label: 'Por Vencer', class: 'bg-yellow-100 text-yellow-800 border-yellow-200', code: 'expiring' };
+                return { label: 'Válido', class: 'bg-green-100 text-green-800 border-green-200', code: 'valid' };
+            },
+
+            getDocValidationStatus: (status) => {
+                if (status === 'pending') return { label: 'Pendiente de Validación', class: 'bg-yellow-100 text-yellow-800 border-yellow-200' };
+                return { label: 'Validada', class: 'bg-green-100 text-green-800 border-green-200' };
+            },
+
+            getOwnerName: (ownerType, ownerId) => {
+                if (ownerType === 'contractor') return DB.getContractor(ownerId)?.name || 'Desconocido';
+                if (ownerType === 'worker') {
+                    const w = DB.getWorker(ownerId);
+                    const c = w ? DB.getContractor(w.contractorId) : null;
+                    return w ? `${w.name} (${c?.name || 'Desc.'})` : 'Desconocido';
+                }
+                return 'Desconocido';
+            },
+
+            // Inicialización
+            initApp: () => {
+                document.getElementById('login-view').classList.add('hidden-view');
+                document.getElementById('app-view').classList.remove('hidden-view');
+                
+                const user = Auth.currentUser;
+                
+                document.getElementById('user-role-display').innerHTML = user.role === 'admin' 
+                    ? `<i data-lucide="shield" class="w-4 h-4 mr-2"></i> Administrador` 
+                    : `<i data-lucide="briefcase" class="w-4 h-4 mr-2"></i> Contratista`;
+                document.getElementById('user-name-display').innerText = user.name;
+                document.getElementById('avatar-initials').innerText = user.name.split(' ').map(n=>n[0]).join('').substring(0,2).toUpperCase();
+
+                const navMenu = document.getElementById('nav-menu');
+                navMenu.innerHTML = '';
+                
+                const navItems = [
+                    { id: 'dashboard-view', label: 'Panel de Control', icon: 'layout-dashboard', roles: ['admin', 'contractor'] },
+                    { id: 'documents-view', label: 'Todos los Documentos', icon: 'files', roles: ['admin', 'contractor'] },
+                    { id: 'contractors-view', label: 'Contratistas', icon: 'building-2', roles: ['admin'] },
+                    { id: 'workers-view', label: 'Trabajadores', icon: 'users', roles: ['admin', 'contractor'] },
+                    { id: 'users-view', label: 'Administración de Usuarios', icon: 'user-cog', roles: ['admin'] }
+                ];
+
+                navItems.forEach(item => {
+                    if (item.roles.includes(user.role)) {
+                        const a = document.createElement('a');
+                        a.href = '#';
+                        a.className = `flex items-center px-4 py-3 rounded-lg text-sm font-medium transition-colors mb-1 nav-link ${item.id === 'dashboard-view' ? 'bg-blue-900/50 text-blue-400 border-l-4 border-blue-500' : 'text-slate-300 hover:bg-slate-800 hover:text-white border-l-4 border-transparent'}`;
+                        a.onclick = (e) => { e.preventDefault(); UI.showView(item.id, item.label, true); };
+                        a.innerHTML = `<i data-lucide="${item.icon}" class="w-5 h-5 mr-3"></i> ${item.label}`;
+                        a.setAttribute('data-target', item.id);
+                        navMenu.appendChild(a);
+                    }
+                });
+
+                document.getElementById('col-company-worker').style.display = user.role === 'admin' ? 'table-cell' : 'none';
+
+                lucide.createIcons();
+                UI.navigationHistory = [];
+                const dashboardTitle = user.role === 'admin' ? 'Panel de Control' : DB.getContractor(user.contractorId)?.name || 'Panel de Control';
+                UI.showView('dashboard-view', dashboardTitle, true);
+                UI.renderAll();
+                UI.showToast(`Bienvenido, ${user.name}`, 'success');
+            },
+
+            // Manejo de Vistas y Navegación
+            showView: (viewId, title = null, clearHistory = false) => {
+                if (clearHistory) UI.navigationHistory = [];
+                else if (UI.currentView !== viewId) UI.navigationHistory.push(UI.currentView);
+
+                document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden-view'));
+                const view = document.getElementById(viewId);
+                if(view) view.classList.remove('hidden-view');
+                
+                UI.currentView = viewId;
+                if(title) document.getElementById('page-title').innerText = title;
+
+                // Actualizar menú lateral visualmente solo si es una vista principal
+                const isMainView = ['dashboard-view', 'documents-view', 'contractors-view', 'workers-view', 'users-view'].includes(viewId);
+                if (isMainView) {
+                    document.querySelectorAll('.nav-link').forEach(el => {
+                        if (el.getAttribute('data-target') === viewId) {
+                            el.className = 'flex items-center px-4 py-3 rounded-lg text-sm font-medium transition-colors mb-1 nav-link bg-blue-900/50 text-blue-400 border-l-4 border-blue-500';
+                        } else {
+                            el.className = 'flex items-center px-4 py-3 rounded-lg text-sm font-medium transition-colors mb-1 nav-link text-slate-300 hover:bg-slate-800 hover:text-white border-l-4 border-transparent';
+                        }
+                    });
+                }
+
+                // Mostrar/Ocultar botón volver
+                const btnBack = document.getElementById('btn-back');
+                if (UI.navigationHistory.length > 0) {
+                    btnBack.classList.remove('hidden');
+                } else {
+                    btnBack.classList.add('hidden');
+                }
+            },
+
+            goBack: () => {
+                if (UI.navigationHistory.length > 0) {
+                    const prevView = UI.navigationHistory.pop();
+                    // Restaurar título basado en la vista (simplificado)
+                    let title = Auth.currentUser.role === 'admin' ? 'Panel de Control' : DB.getContractor(Auth.currentUser.contractorId)?.name || 'Panel de Control';
+                    if(prevView === 'documents-view') title = 'Todos los Documentos';
+                    if(prevView === 'contractors-view') title = 'Contratistas';
+                    if(prevView === 'workers-view') title = 'Trabajadores';
+                    if(prevView === 'users-view') title = 'Administración de Usuarios';
+                    
+                    document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden-view'));
+                    document.getElementById(prevView).classList.remove('hidden-view');
+                    document.getElementById('page-title').innerText = title;
+                    UI.currentView = prevView;
+                    
+                    if (UI.navigationHistory.length === 0) document.getElementById('btn-back').classList.add('hidden');
+                    
+                    // Asegurar que el menú se resalte correctamente
+                    document.querySelectorAll('.nav-link').forEach(el => {
+                        if (el.getAttribute('data-target') === prevView) {
+                            el.className = 'flex items-center px-4 py-3 rounded-lg text-sm font-medium transition-colors mb-1 nav-link bg-blue-900/50 text-blue-400 border-l-4 border-blue-500';
+                        } else {
+                            el.className = 'flex items-center px-4 py-3 rounded-lg text-sm font-medium transition-colors mb-1 nav-link text-slate-300 hover:bg-slate-800 hover:text-white border-l-4 border-transparent';
+                        }
+                    });
+                }
+            },
+
+            // --- VISTAS DE DETALLE (Nuevas Características) ---
+            
+            showEmpresaDetalle: (empresaId) => {
+                const empresa = DB.getContractor(empresaId);
+                if (!empresa) return;
+
+                // Llenar datos de cabecera
+                document.getElementById('det-empresa-nombre').innerText = empresa.name;
+                document.getElementById('det-empresa-rep').innerText = empresa.representative;
+                document.getElementById('det-empresa-rut').innerText = empresa.rut;
+                document.getElementById('det-empresa-startdate').innerText = UI.formatDate(empresa.startDate);
+                document.getElementById('det-empresa-estado').innerHTML = `<span class="px-3 py-1 rounded-full text-sm font-semibold bg-green-100 text-green-800 border border-green-200">${empresa.status}</span>`;
+
+                // Filtrar documentos de esta empresa
+                const docs = DB.documents.filter(d => d.ownerType === 'contractor' && d.ownerId === empresaId);
+                let docsHtml = '';
+                docs.sort((a,b) => new Date(a.expiryDate) - new Date(b.expiryDate)).forEach(doc => {
+                    const status = UI.getDocStatus(doc.expiryDate);
+                    const valStatus = UI.getDocValidationStatus(doc.status);
+                    docsHtml += `
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-4 py-3 font-medium text-slate-700 flex items-center"><i data-lucide="file-text" class="w-4 h-4 mr-2 text-blue-500"></i> ${doc.type}</td>
+                            <td class="px-4 py-3 text-slate-500">Vence: ${UI.formatDate(doc.expiryDate)}</td>
+                            <td class="px-4 py-3 text-right"><span class="px-2 py-1 rounded-full text-xs font-semibold ${status.class}">${status.label}</span></td>
+                            <td class="px-4 py-3 text-right"><span class="px-2 py-1 rounded-full text-xs font-semibold ${valStatus.class}">${valStatus.label}</span></td>
+                        </tr>
+                    `;
+                });
+                if(docs.length === 0) docsHtml = '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">Sin documentos corporativos.</td></tr>';
+                document.getElementById('det-empresa-docs').innerHTML = docsHtml;
+
+                // Filtrar trabajadores de esta empresa
+                const workers = DB.workers.filter(w => w.contractorId === empresaId);
+                let workersHtml = '';
+                workers.forEach(w => {
+                    const wDocs = DB.documents.filter(d => d.ownerType === 'worker' && d.ownerId === w.id);
+                    const validDocs = wDocs.filter(d => UI.getDocStatus(d.expiryDate).code === 'valid' && d.status === 'validated').length;
+                    const compRate = wDocs.length ? Math.round((validDocs/wDocs.length)*100) : 0;
+                    const compBadge = compRate === 100 
+                        ? '<span class="flex items-center text-green-600 text-xs font-medium"><i data-lucide="check-circle-2" class="w-3 h-3 mr-1"></i> Al día</span>' 
+                        : '<span class="flex items-center text-red-600 text-xs font-medium"><i data-lucide="alert-circle" class="w-3 h-3 mr-1"></i> Faltan Docs</span>';
+
+                    workersHtml += `
+                        <tr class="clickable-row border-l-4 border-transparent hover:border-blue-500" onclick="UI.showTrabajadorDetalle('${w.id}')">
+                            <td class="px-4 py-3 font-medium text-slate-800 flex items-center">
+                                <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center mr-2 text-[10px] font-bold">${w.name.charAt(0)}</div>
+                                ${w.name}
+                            </td>
+                            <td class="px-4 py-3 text-slate-500 text-sm">${w.role}</td>
+                            <td class="px-4 py-3 text-right">${compBadge}</td>
+                        </tr>
+                    `;
+                });
+                if(workers.length === 0) workersHtml = '<tr><td colspan="3" class="px-4 py-6 text-center text-slate-500">Sin trabajadores registrados.</td></tr>';
+                document.getElementById('det-empresa-workers').innerHTML = workersHtml;
+
+                UI.showView('empresa-detalle-view', `Perfil: ${empresa.name}`);
+                lucide.createIcons();
+            },
+
+            showTrabajadorDetalle: (trabajadorId) => {
+                const trabajador = DB.getWorker(trabajadorId);
+                if (!trabajador) return;
+                const empresa = DB.getContractor(trabajador.contractorId);
+
+                // Llenar cabecera
+                document.getElementById('det-trabajador-iniciales').innerText = trabajador.name.charAt(0);
+                document.getElementById('det-trabajador-nombre').innerText = trabajador.name;
+                document.getElementById('det-trabajador-rol').innerText = trabajador.role;
+                document.getElementById('det-trabajador-empresa').innerText = empresa ? empresa.name : 'Desconocido';
+                document.getElementById('det-trabajador-rut').innerText = trabajador.rut;
+                document.getElementById('det-trabajador-startdate').innerText = UI.formatDate(trabajador.startDate);
+
+                // Filtrar documentos de este trabajador
+                const docs = DB.documents.filter(d => d.ownerType === 'worker' && d.ownerId === trabajadorId);
+                let docsHtml = '';
+                docs.sort((a,b) => new Date(a.expiryDate) - new Date(b.expiryDate)).forEach(doc => {
+                    const status = UI.getDocStatus(doc.expiryDate);
+                    const valStatus = UI.getDocValidationStatus(doc.status);
+                    let valCell = `<span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${valStatus.class}">${valStatus.label}</span>`;
+                    if (Auth.currentUser.role === 'admin' && doc.status === 'pending') {
+                        valCell = `<button onclick="UI.validateDocument('${doc.id}')" class="text-blue-600 hover:text-blue-800 text-xs font-medium">Validar</button>`;
+                    }
+                    docsHtml += `
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-6 py-4 font-medium text-slate-800 flex items-center"><i data-lucide="file-badge" class="w-4 h-4 mr-2 text-blue-500"></i> ${doc.type}</td>
+                            <td class="px-6 py-4 text-slate-500">${UI.formatDate(doc.uploadDate)}</td>
+                            <td class="px-6 py-4 font-medium text-slate-700">${UI.formatDate(doc.expiryDate)}</td>
+                            <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${status.class}">${status.label}</span></td>
+                            <td class="px-6 py-4">${valCell}</td>
+                        </tr>
+                    `;
+                });
+                if(docs.length === 0) docsHtml = '<tr><td colspan="5" class="px-6 py-8 text-center text-slate-500">Este trabajador no tiene documentos registrados.</td></tr>';
+                document.getElementById('det-trabajador-docs').innerHTML = docsHtml;
+
+                UI.showView('trabajador-detalle-view', `Perfil: ${trabajador.name}`);
+                lucide.createIcons();
+            },
+
+            validateDocument: (docId) => {
+                DB.updateDocumentStatus(docId, 'validated');
+                UI.renderAll();
+                UI.showToast('Documento validado exitosamente', 'success');
+                // Refrescar vista actual si es detalle
+                if (UI.currentView === 'trabajador-detalle-view') {
+                    const trabajadorId = document.getElementById('det-trabajador-nombre').innerText; // Simplificado, asumir refresh completo
+                    const trabajador = DB.workers.find(w => w.name === trabajadorId);
+                    if (trabajador) UI.showTrabajadorDetalle(trabajador.id);
+                } else if (UI.currentView === 'empresa-detalle-view') {
+                    const empresaNombre = document.getElementById('det-empresa-nombre').innerText;
+                    const empresa = DB.contractors.find(c => c.name === empresaNombre);
+                    if (empresa) UI.showEmpresaDetalle(empresa.id);
+                } else if (UI.currentView === 'documents-view') {
+                    UI.filterDocuments();
+                }
+            },
+
+            // --- RENDERIZADO PRINCIPAL ---
+            renderAll: () => {
+                UI.renderDashboard();
+                UI.renderDocuments();
+                if(Auth.currentUser.role === 'admin') UI.renderContractors();
+                UI.renderWorkers();
+                if(Auth.currentUser.role === 'admin') UI.renderUsers();
+            },
+
+            renderDashboard: () => {
+                const user = Auth.currentUser;
+                const docs = DB.getDocuments(user);
+                
+                let stats = { total: docs.length, valid: 0, expiring: 0, expired: 0 };
+                let alertsHtml = '';
+                let alertsCount = 0;
+
+                const recentDocs = [...docs].sort((a, b) => new Date(b.uploadDate) - new Date(a.uploadDate)).slice(0, 5);
+
+                docs.forEach(doc => {
+                    const status = UI.getDocStatus(doc.expiryDate);
+                    stats[status.code]++;
+                    
+                    if (status.code !== 'valid' || doc.status === 'pending') {
+                        alertsCount++;
+                        let icon = '<i data-lucide="alert-circle" class="w-5 h-5 text-yellow-500"></i>';
+                        let msg = doc.status === 'pending' ? 'Pendiente de Validación' : status.label;
+                        let color = doc.status === 'pending' ? 'text-yellow-700' : (status.code === 'expired' ? 'text-red-700' : 'text-yellow-700');
+                        let bg = doc.status === 'pending' ? 'bg-yellow-50' : (status.code === 'expired' ? 'bg-red-50' : 'bg-yellow-50');
+                        if (status.code === 'expired') icon = '<i data-lucide="x-circle" class="w-5 h-5 text-red-500"></i>';
+                        alertsHtml += `
+                            <div class="p-3 rounded-lg border border-slate-100 ${bg} flex items-start gap-3">
+                                <div class="mt-0.5">${icon}</div>
+                                <div>
+                                    <p class="text-sm font-medium text-slate-800">${doc.type}</p>
+                                    <p class="text-xs text-slate-600">${UI.getOwnerName(doc.ownerType, doc.ownerId)}</p>
+                                    <p class="text-xs font-semibold mt-1 ${color}">${msg} (${UI.formatDate(doc.expiryDate)})</p>
+                                </div>
+                            </div>
+                        `;
+                    }
+                });
+
+                const badge = document.getElementById('alert-badge');
+                if (alertsCount > 0) badge.classList.remove('hidden'); else badge.classList.add('hidden');
+
+                if (alertsHtml === '') alertsHtml = `<div class="text-center p-6 text-slate-500 text-sm"><i data-lucide="check-circle" class="w-8 h-8 mx-auto mb-2 text-green-400"></i>Todos los documentos en regla.</div>`;
+                document.getElementById('dashboard-alerts').innerHTML = alertsHtml;
+
+                const widgetsHtml = `
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                        <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4"><i data-lucide="files" class="w-6 h-6"></i></div>
+                        <div><p class="text-sm text-slate-500 font-medium">Documentos Totales</p><p class="text-2xl font-bold text-slate-800">${stats.total}</p></div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                        <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4"><i data-lucide="check-circle-2" class="w-6 h-6"></i></div>
+                        <div><p class="text-sm text-slate-500 font-medium">Válidos</p><p class="text-2xl font-bold text-slate-800">${stats.valid}</p></div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                        <div class="p-3 rounded-full bg-yellow-100 text-yellow-600 mr-4"><i data-lucide="clock" class="w-6 h-6"></i></div>
+                        <div><p class="text-sm text-slate-500 font-medium">Por Vencer</p><p class="text-2xl font-bold text-slate-800">${stats.expiring}</p></div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                        <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4"><i data-lucide="alert-triangle" class="w-6 h-6"></i></div>
+                        <div><p class="text-sm text-slate-500 font-medium">Vencidos</p><p class="text-2xl font-bold text-slate-800">${stats.expired}</p></div>
+                    </div>
+                `;
+                document.getElementById('dashboard-widgets').innerHTML = widgetsHtml;
+
+                let recentHtml = '';
+                recentDocs.forEach(doc => {
+                    const status = UI.getDocStatus(doc.expiryDate);
+                    const ownerIcon = doc.ownerType === 'contractor' ? 'building-2' : 'user';
+                    recentHtml += `
+                        <tr class="hover:bg-slate-50 transition-colors">
+                            <td class="px-4 py-3 font-medium text-slate-800 flex items-center"><i data-lucide="file-text" class="w-4 h-4 mr-2 text-slate-400"></i> ${doc.type}</td>
+                            <td class="px-4 py-3 text-slate-600 flex items-center"><i data-lucide="${ownerIcon}" class="w-3 h-3 mr-1 text-slate-400"></i> ${UI.getOwnerName(doc.ownerType, doc.ownerId)}</td>
+                            <td class="px-4 py-3 text-slate-600">${UI.formatDate(doc.expiryDate)}</td>
+                            <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold border ${status.class}">${status.label}</span></td>
+                        </tr>
+                    `;
+                });
+                if(recentDocs.length === 0) recentHtml = `<tr><td colspan="4" class="text-center py-6 text-slate-500">Sin documentos.</td></tr>`;
+                document.getElementById('recent-docs-table').innerHTML = recentHtml;
+                
+                lucide.createIcons();
+            },
+
+            renderDocuments: (filteredDocs = null) => {
+                const user = Auth.currentUser;
+                const docs = filteredDocs || DB.getDocuments(user);
+                
+                let html = '';
+                docs.sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate)).forEach(doc => {
+                    const status = UI.getDocStatus(doc.expiryDate);
+                    const valStatus = UI.getDocValidationStatus(doc.status);
+                    let valCell = `<span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${valStatus.class}">${valStatus.label}</span>`;
+                    if (user.role === 'admin' && doc.status === 'pending') {
+                        valCell = `<button onclick="UI.validateDocument('${doc.id}')" class="text-blue-600 hover:text-blue-800 text-xs font-medium">Validar</button>`;
+                    }
+                    const ownerIcon = doc.ownerType === 'contractor' ? 'building-2' : 'user';
+                    html += `
+                        <tr class="hover:bg-slate-50 transition-colors border-b border-slate-50">
+                            <td class="px-6 py-4 font-medium text-slate-800 flex items-center"><i data-lucide="file" class="w-4 h-4 mr-2 text-blue-500"></i> ${doc.type}</td>
+                            <td class="px-6 py-4 text-slate-600 flex items-center"><i data-lucide="${ownerIcon}" class="w-4 h-4 mr-2 text-slate-400"></i> ${UI.getOwnerName(doc.ownerType, doc.ownerId)}</td>
+                            <td class="px-6 py-4 text-slate-600">${UI.formatDate(doc.uploadDate)}</td>
+                            <td class="px-6 py-4 text-slate-800 font-medium">${UI.formatDate(doc.expiryDate)}</td>
+                            <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${status.class}">${status.label}</span></td>
+                            <td class="px-6 py-4">${valCell}</td>
+                            <td class="px-6 py-4 text-right">
+                                <button class="text-slate-400 hover:text-blue-600" title="Descargar"><i data-lucide="download" class="w-4 h-4"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                if(docs.length === 0) html = `<tr><td colspan="7" class="text-center py-8 text-slate-500">No se encontraron documentos.</td></tr>`;
+                document.getElementById('all-docs-table').innerHTML = html;
+                lucide.createIcons();
+            },
+
+            filterDocuments: () => {
+                const searchTerm = document.getElementById('doc-search').value.toLowerCase();
+                const statusFilter = document.getElementById('doc-filter-status').value;
+                const docs = DB.getDocuments(Auth.currentUser);
+                
+                const filtered = docs.filter(doc => {
+                    const matchesSearch = doc.type.toLowerCase().includes(searchTerm) || UI.getOwnerName(doc.ownerType, doc.ownerId).toLowerCase().includes(searchTerm);
+                    const status = UI.getDocStatus(doc.expiryDate).code;
+                    const matchesStatus = statusFilter === 'all' || status === statusFilter;
+                    return matchesSearch && matchesStatus;
+                });
+                
+                UI.renderDocuments(filtered);
+            },
+
+            renderContractors: () => {
+                let html = '';
+                DB.contractors.forEach(c => {
+                    const cWorkers = DB.workers.filter(w => w.contractorId === c.id).length;
+                    const cDocs = DB.documents.filter(d => d.ownerType === 'contractor' && d.ownerId === c.id);
+                    const validDocs = cDocs.filter(d => UI.getDocStatus(d.expiryDate).code === 'valid' && d.status === 'validated').length;
+                    const compRate = cDocs.length ? Math.round((validDocs/cDocs.length)*100) : 100;
+                    
+                    const rateColor = compRate === 100 ? 'text-green-600' : (compRate > 70 ? 'text-yellow-600' : 'text-red-600');
+
+                    // Fila Clickeable hacia la vista de detalle
+                    html += `
+                        <tr class="clickable-row" onclick="UI.showEmpresaDetalle('${c.id}')" title="Ver detalle de empresa">
+                            <td class="px-6 py-4 font-medium text-slate-800 flex items-center"><i data-lucide="building-2" class="w-4 h-4 mr-2 text-blue-500"></i> ${c.name}</td>
+                            <td class="px-6 py-4 text-slate-600">${c.representative}</td>
+                            <td class="px-6 py-4 text-slate-600">${c.rut}</td>
+                            <td class="px-6 py-4 text-slate-600">${UI.formatDate(c.startDate)}</td>
+                            <td class="px-6 py-4 text-slate-600"><span class="bg-slate-100 text-slate-700 py-1 px-2 rounded-lg text-xs font-bold">${cWorkers}</span></td>
+                            <td class="px-6 py-4 font-bold ${rateColor}">${compRate}%</td>
+                            <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 border border-green-200">${c.status}</span></td>
+                            <td class="px-6 py-4 text-right">
+                                <button onclick="event.stopPropagation(); UI.deleteContractor('${c.id}');" class="text-red-600 hover:text-red-800" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                document.getElementById('contractors-table').innerHTML = html;
+            },
+
+            deleteContractor: (id) => {
+                if (confirm('¿Estás seguro de eliminar esta empresa y sus asociados?')) {
+                    DB.deleteContractor(id);
+                    UI.renderAll();
+                    UI.showToast('Empresa eliminada', 'success');
+                }
+            },
+
+            renderWorkers: () => {
+                const user = Auth.currentUser;
+                const workers = DB.getWorkers(user);
+                
+                let html = '';
+                workers.forEach(w => {
+                    const wDocs = DB.documents.filter(d => d.ownerType === 'worker' && d.ownerId === w.id);
+                    const validDocs = wDocs.filter(d => UI.getDocStatus(d.expiryDate).code === 'valid' && d.status === 'validated').length;
+                    const compRate = wDocs.length ? Math.round((validDocs/wDocs.length)*100) : 0;
+                    const compBadge = compRate === 100 ? '<span class="px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">Al Día</span>' : '<span class="px-2 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 border border-red-200">Irregular</span>';
+
+                    let companyCell = '';
+                    if (user.role === 'admin') {
+                        const company = DB.getContractor(w.contractorId);
+                        companyCell = `<td class="px-6 py-4 text-slate-600">${company ? company.name : 'N/A'}</td>`;
+                    }
+
+                    // Fila Clickeable hacia la vista de detalle
+                    html += `
+                        <tr class="clickable-row" onclick="UI.showTrabajadorDetalle('${w.id}')" title="Ver perfil del trabajador">
+                            <td class="px-6 py-4 font-medium text-slate-800 flex items-center"><div class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center mr-3 text-xs font-bold">${w.name.charAt(0)}</div> ${w.name}</td>
+                            <td class="px-6 py-4 text-slate-600">${w.role}</td>
+                            <td class="px-6 py-4 text-slate-600">${w.rut}</td>
+                            <td class="px-6 py-4 text-slate-600">${UI.formatDate(w.startDate)}</td>
+                            ${companyCell}
+                            <td class="px-6 py-4 text-slate-600"><i data-lucide="file" class="w-4 h-4 inline text-slate-400 mr-1"></i> ${wDocs.length}</td>
+                            <td class="px-6 py-4">${compBadge}</td>
+                            <td class="px-6 py-4 text-right">
+                                <button onclick="event.stopPropagation(); UI.deleteWorker('${w.id}');" class="text-red-600 hover:text-red-800" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                if(workers.length === 0) html = `<tr><td colspan="${user.role === 'admin' ? 8 : 7}" class="text-center py-6 text-slate-500">No hay trabajadores.</td></tr>`;
+                document.getElementById('workers-table').innerHTML = html;
+            },
+
+            deleteWorker: (id) => {
+                if (confirm('¿Estás seguro de eliminar este trabajador y sus documentos?')) {
+                    DB.deleteWorker(id);
+                    UI.renderAll();
+                    UI.showToast('Trabajador eliminado', 'success');
+                }
+            },
+
+            renderUsers: () => {
+                let html = '';
+                DB.getUsers().forEach(u => {
+                    if (u.role === 'admin') return; // Ocultar admin en la lista
+                    const empresa = DB.getContractor(u.contractorId);
+                    html += `
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-6 py-4 font-medium text-slate-800">${u.username}</td>
+                            <td class="px-6 py-4 text-slate-600">${u.role === 'contractor' ? 'Contratista' : 'Admin'}</td>
+                            <td class="px-6 py-4 text-slate-600">${u.name}</td>
+                            <td class="px-6 py-4 text-slate-600">${empresa ? empresa.name : 'N/A'}</td>
+                            <td class="px-6 py-4 text-right">
+                                <button onclick="UI.editUser('${u.id}')" class="text-blue-600 hover:text-blue-800 mr-2" title="Editar"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                                <button onclick="UI.deleteUser('${u.contractorId}')" class="text-red-600 hover:text-red-800" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                document.getElementById('users-table').innerHTML = html;
+                lucide.createIcons();
+            },
+
+            editUser: (userId) => {
+                const user = DB.getUser(userId);
+                const contractor = DB.getContractor(user.contractorId);
+                if (!user || !contractor) return;
+
+                document.getElementById('edit-user-id').value = user.id;
+                document.getElementById('edit-contractor-id').value = contractor.id;
+                document.getElementById('edit-contractor-name').value = contractor.name;
+                document.getElementById('edit-contractor-rep').value = contractor.representative;
+                document.getElementById('edit-contractor-rut').value = contractor.rut;
+                document.getElementById('edit-contractor-startdate').value = contractor.startDate;
+                document.getElementById('edit-user-username').value = user.username;
+                document.getElementById('edit-user-password').value = '';
+
+                openModal('edit-user-modal');
+            },
+
+            deleteUser: (contractorId) => {
+                if (confirm('¿Estás seguro de eliminar este usuario y su empresa asociada?')) {
+                    DB.deleteContractor(contractorId);
+                    UI.renderAll();
+                    UI.showToast('Usuario eliminado', 'success');
+                }
+            },
+
+            showToast: (message, type = 'info') => {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                
+                let colors = "bg-white border-slate-200 text-slate-800";
+                let icon = "info";
+                if(type === 'success') { colors = "bg-green-50 border-green-200 text-green-800"; icon = "check-circle"; }
+                if(type === 'error') { colors = "bg-red-50 border-red-200 text-red-800"; icon = "alert-circle"; }
+
+                toast.className = `flex items-center p-4 rounded-lg shadow-lg border ${colors} slide-in pointer-events-auto`;
+                toast.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5 mr-3"></i> <span class="text-sm font-medium">${message}</span>`;
+                
+                container.appendChild(toast);
+                lucide.createIcons();
+                
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(-20px)';
+                    toast.style.transition = 'all 0.3s ease';
+                    setTimeout(() => toast.remove(), 300);
+                }, 4000);
+            }
+        };
+
+        // ==========================================
+        // Eventos y Controladores de Modal
+        // ==========================================
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+            document.getElementById(id).classList.add('flex');
+            if (id === 'upload-modal') {
+                updateOwnerOptions();
+                document.getElementById('doc-expiry').value = '';
+                document.getElementById('file-upload').value = '';
+            } else if (id === 'new-contractor-modal') {
+                document.getElementById('new-contractor-form').reset();
+            } else if (id === 'new-worker-modal') {
+                updateWorkerModalOptions();
+                document.getElementById('new-worker-form').reset();
+            }
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            document.getElementById(id).classList.remove('flex');
+        }
+
+        function updateOwnerOptions() {
+            const type = document.getElementById('doc-owner-type').value;
+            const workerGroup = document.getElementById('worker-select-group');
+            const workerSelect = document.getElementById('doc-worker-id');
+            const user = Auth.currentUser;
+
+            if (type === 'worker') {
+                workerGroup.classList.remove('hidden');
+                workerSelect.required = true;
+                const workers = DB.getWorkers(user);
+                workerSelect.innerHTML = workers.map(w => `<option value="${w.id}">${w.name} (${w.role})</option>`).join('');
+            } else {
+                workerGroup.classList.add('hidden');
+                workerSelect.required = false;
+            }
+        }
+
+        function updateWorkerModalOptions() {
+            const user = Auth.currentUser;
+            const contractorGroup = document.getElementById('contractor-select-group');
+            const contractorSelect = document.getElementById('new-worker-contractor-id');
+            if (user.role === 'admin') {
+                contractorGroup.classList.remove('hidden');
+                contractorSelect.required = true;
+                const contractors = DB.contractors;
+                contractorSelect.innerHTML = contractors.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            } else {
+                contractorGroup.classList.add('hidden');
+                contractorSelect.required = false;
+            }
+        }
+
+        // Envíos de Formularios
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            if(!Auth.login(u, p)) {
+                UI.showToast('Credenciales inválidas.', 'error');
+            }
+        });
+
+        document.getElementById('upload-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const user = Auth.currentUser;
+            const ownerType = document.getElementById('doc-owner-type').value;
+            
+            let ownerId = '';
+            if (ownerType === 'contractor') {
+                ownerId = user.role === 'contractor' ? user.contractorId : DB.contractors[0].id; // Fallback para admin
+            } else {
+                ownerId = document.getElementById('doc-worker-id').value;
+            }
+
+            const newDoc = {
+                type: document.getElementById('doc-type').value,
+                expiryDate: document.getElementById('doc-expiry').value,
+                ownerType: ownerType,
+                ownerId: ownerId,
+                status: user.role === 'contractor' ? 'pending' : 'validated'
+            };
+
+            DB.addDocument(newDoc);
+            closeModal('upload-modal');
+            UI.showToast('Documento guardado exitosamente', 'success');
+            
+            // Refrescar vistas
+            UI.renderAll();
+            
+            // Si estamos en una vista de detalle, actualizarla
+            if (UI.currentView === 'empresa-detalle-view' && ownerType === 'contractor') {
+                UI.showEmpresaDetalle(ownerId);
+            } else if (UI.currentView === 'trabajador-detalle-view' && ownerType === 'worker') {
+                UI.showTrabajadorDetalle(ownerId);
+            } else if (UI.currentView === 'documents-view') {
+                UI.filterDocuments();
+            }
+        });
+
+        document.getElementById('new-contractor-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const contractor = {
+                name: document.getElementById('new-contractor-name').value,
+                representative: document.getElementById('new-contractor-rep').value,
+                rut: document.getElementById('new-contractor-rut').value,
+                startDate: document.getElementById('new-contractor-startdate').value,
+                status: 'Activo'
+            };
+            const user = {
+                username: document.getElementById('new-contractor-username').value,
+                password: document.getElementById('new-contractor-password').value,
+                role: 'contractor',
+                name: contractor.representative
+            };
+            DB.addContractorAndUser(contractor, user);
+            closeModal('new-contractor-modal');
+            UI.showToast('Nuevo contratista registrado exitosamente', 'success');
+            UI.renderAll();
+        });
+
+        document.getElementById('new-worker-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const user = Auth.currentUser;
+            const newWorker = {
+                name: document.getElementById('new-worker-name').value,
+                role: document.getElementById('new-worker-role').value,
+                rut: document.getElementById('new-worker-rut').value,
+                startDate: document.getElementById('new-worker-startdate').value,
+                contractorId: user.role === 'admin' ? document.getElementById('new-worker-contractor-id').value : user.contractorId
+            };
+            DB.addWorker(newWorker);
+            closeModal('new-worker-modal');
+            UI.showToast('Nuevo trabajador añadido exitosamente', 'success');
+            UI.renderAll();
+            // Opcional: Abrir detalle del nuevo trabajador para subir docs
+            UI.showTrabajadorDetalle(newWorker.id);
+        });
+
+        document.getElementById('edit-user-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const userId = document.getElementById('edit-user-id').value;
+            const contractorId = document.getElementById('edit-contractor-id').value;
+            const updates = {
+                contractorName: document.getElementById('edit-contractor-name').value,
+                name: document.getElementById('edit-contractor-rep').value,
+                rut: document.getElementById('edit-contractor-rut').value,
+                startDate: document.getElementById('edit-contractor-startdate').value,
+                username: document.getElementById('edit-user-username').value,
+                password: document.getElementById('edit-user-password').value || undefined // No cambiar si vacío
+            };
+            DB.updateUserAndContractor(userId, contractorId, updates);
+            closeModal('edit-user-modal');
+            UI.showToast('Usuario actualizado exitosamente', 'success');
+            UI.renderAll();
+        });
+
+        // Inicialización de la Base de Datos Mock
+        DB.initMockData();
+        lucide.createIcons();
+
+  </script>
+</body>
+
+</html>
